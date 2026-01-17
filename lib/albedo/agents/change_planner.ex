@@ -58,7 +58,7 @@ defmodule Albedo.Agents.ChangePlanner do
     summary = extract_summary_from_markdown(response)
 
     findings = %{
-      content: response,
+      description: response,
       tickets: tickets,
       tickets_count: tickets_count,
       total_points: total_points,
@@ -80,10 +80,10 @@ defmodule Albedo.Agents.ChangePlanner do
     files_to_modify = count_files_from_tickets(tickets, :modify)
     risks_identified = length(parsed.risks || [])
 
-    content = format_structured_as_markdown(parsed, response)
+    description = format_structured_as_markdown(parsed, response)
 
     findings = %{
-      content: content,
+      description: description,
       tickets: tickets,
       tickets_count: tickets_count,
       total_points: total_points,
@@ -323,7 +323,7 @@ defmodule Albedo.Agents.ChangePlanner do
 
   @impl Albedo.Agents.Base
   def format_output(findings) do
-    add_metadata_header(findings.content, findings[:greenfield] || false)
+    add_metadata_header(findings.description, findings[:greenfield] || false)
   end
 
   defp add_metadata_header(content, greenfield?) do

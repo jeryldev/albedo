@@ -131,6 +131,7 @@ defmodule Albedo.TUI.Terminal do
   defp parse_char(<<3>>), do: :ctrl_c
   defp parse_char(<<4>>), do: :ctrl_d
   defp parse_char(<<9>>), do: :tab
+  defp parse_char(<<19>>), do: :ctrl_s
   defp parse_char(<<13>>), do: :enter
   defp parse_char(<<127>>), do: :backspace
   defp parse_char(char), do: {:char, char}

@@ -60,7 +60,7 @@ defmodule Albedo.TUI.Renderer.Detail do
         end
 
       state.mode == :edit ->
-        build_edit_content_line(row, state, width)
+        build_edit_content_line(row, state, width, height)
 
       state.active_panel == :research ->
         build_research_file_content_line(row, state, width, height)
@@ -73,100 +73,367 @@ defmodule Albedo.TUI.Renderer.Detail do
     end
   end
 
-  defp build_edit_content_line(row, state, width) do
-    case State.current_ticket(state) do
+  defp build_edit_content_line(row, state, width, height) do
+    item = get_current_item(state)
+
+    case item do
       nil -> String.duplicate(" ", width)
-      ticket -> build_edit_row(row, state, ticket, width)
+      _ -> build_edit_row(row, state, item, width, height)
     end
   end
 
-  defp build_edit_row(0, _state, ticket, width) do
-    colors = Utils.colors()
-
-    colors.bold <>
-      colors.green <> String.pad_trailing("Editing ##{ticket.id}", width) <> colors.reset
+  defp get_current_item(%{detail_content: :research} = state) do
+    State.current_research_file(state)
   end
 
-  defp build_edit_row(1, _state, _ticket, width), do: String.duplicate(" ", width)
+  defp get_current_item(state) do
+    State.current_ticket(state)
+  end
 
-  defp build_edit_row(row, state, ticket, width) do
+  defp build_edit_row(row, %{detail_content: :research} = state, file, width, height) do
+    build_research_edit_row(row, state, file, width, height)
+  end
+
+  defp build_edit_row(row, state, ticket, width, height) do
+    build_ticket_edit_row(row, state, ticket, width, height)
+  end
+
+  defp build_research_edit_row(row, state, file, width, height) do
     colors = Utils.colors()
-    fields = State.editable_fields()
-    total_field_rows = length(fields) * 2 + 2
+    content_width = width - 8
+    lines = build_research_edit_lines(file, state, content_width)
+    scroll = state.detail_scroll
 
     cond do
-      row <= total_field_rows ->
-        render_field_row(row, state, ticket, fields, width)
+      row == height - 1 ->
+        help =
+          if state.edit_field == :title,
+            do: "Tab:next field  Enter:save  Esc:cancel",
+            else: "Tab:next  Ctrl+S:save  Esc:cancel  ↑↓:lines  Enter:newline"
 
-      row == total_field_rows + 1 ->
-        colors.dim <>
-          String.pad_trailing("Tab/Shift+Tab:nav  Enter:save  Esc:cancel", width) <>
-          colors.reset
+        colors.dim <> String.pad_trailing(help, width) <> colors.reset
 
       true ->
-        String.duplicate(" ", width)
+        visible_line = Enum.at(lines, row + scroll)
+
+        if visible_line do
+          render_edit_line_to_string(visible_line, state, width)
+        else
+          String.duplicate(" ", width)
+        end
     end
   end
 
-  defp render_field_row(row, state, ticket, fields, width) do
-    field_idx = div(row - 2, 2)
-    is_label_row = rem(row - 2, 2) == 0
-
-    case Enum.at(fields, field_idx) do
-      nil ->
-        String.duplicate(" ", width)
-
-      field ->
-        is_active = state.edit_field == field
-        render_field_content(is_label_row, state, ticket, field, width, is_active)
-    end
+  defp build_research_edit_lines(file, state, width) do
+    []
+    |> add_research_header_lines(file, state)
+    |> add_research_description_lines(file, state, width)
   end
 
-  defp render_field_content(true, _state, _ticket, field, width, is_active) do
-    build_field_label_line(field, width, is_active)
+  defp add_research_header_lines(lines, file, state) do
+    is_active = state.edit_field == :title
+    title = if is_active, do: state.edit_buffer || "", else: file.title || file.filename
+    header_text = title
+
+    lines ++ [{:edit_header, header_text, :title, is_active}, {:blank}]
   end
 
-  defp render_field_content(false, state, ticket, field, width, is_active) do
-    build_field_input_line(state, ticket, field, width, is_active)
-  end
+  defp add_research_description_lines(lines, file, state, width) do
+    is_active = state.edit_field == :description
+    content = if is_active, do: state.edit_buffer || "", else: file.description || ""
 
-  defp build_field_label_line(field, width, is_active) do
-    colors = Utils.colors()
-    label = Utils.field_label(field)
+    section_header = [{:edit_section, "Description", :description, is_active}]
 
-    if is_active do
-      colors.green <> colors.bold <> String.pad_trailing(label, width) <> colors.reset
-    else
-      colors.dim <> String.pad_trailing(label, width) <> colors.reset
-    end
-  end
+    text_lines =
+      content
+      |> String.split("\n")
+      |> Enum.with_index()
+      |> Enum.flat_map(fn {line, line_idx} ->
+        wrapped = Utils.wrap_text(line, width - 2)
 
-  @value_indent "  "
+        if wrapped == [] do
+          [{:edit_text, "", :description, is_active, line_idx, 0}]
+        else
+          wrapped
+          |> Enum.with_index()
+          |> Enum.map(fn {wrapped_line, wrap_idx} ->
+            {:edit_text, wrapped_line, :description, is_active, line_idx, wrap_idx}
+          end)
+        end
+      end)
 
-  defp build_field_input_line(state, ticket, field, width, is_active) do
-    indent_len = String.length(@value_indent)
-
-    value =
-      if is_active do
-        state.edit_buffer || ""
+    text_lines =
+      if text_lines == [] do
+        [{:edit_text, "", :description, is_active, 0, 0}]
       else
-        Utils.get_display_value(ticket, field)
+        text_lines
       end
 
-    if is_active do
-      build_input_field_line(value, state.edit_cursor, width, indent_len)
-    else
-      @value_indent <>
-        String.pad_trailing(String.slice(value, 0, width - indent_len), width - indent_len)
+    lines ++ section_header ++ text_lines
+  end
+
+  defp find_cursor_position(lines, cursor) do
+    {line_idx, pos_in_line, _} =
+      Enum.reduce_while(lines, {0, cursor, 0}, fn line, {idx, remaining, _} ->
+        line_len = String.length(line) + 1
+
+        if remaining < line_len do
+          {:halt, {idx, remaining, 0}}
+        else
+          {:cont, {idx + 1, remaining - line_len, 0}}
+        end
+      end)
+
+    {min(line_idx, max(0, length(lines) - 1)), pos_in_line}
+  end
+
+  @multiline_fields [:description, :acceptance_criteria, :implementation_notes]
+
+  defp build_ticket_edit_row(row, state, ticket, width, height) do
+    colors = Utils.colors()
+    content_width = width - 8
+    lines = build_ticket_edit_lines(ticket, state, content_width)
+    scroll = state.detail_scroll
+
+    cond do
+      row == height - 1 ->
+        help = build_edit_help_text(state.edit_field)
+        colors.dim <> String.pad_trailing(help, width) <> colors.reset
+
+      true ->
+        visible_line = Enum.at(lines, row + scroll)
+
+        if visible_line do
+          render_edit_line_to_string(visible_line, state, width)
+        else
+          String.duplicate(" ", width)
+        end
     end
   end
 
-  defp build_input_field_line(value, cursor, width, indent_len) do
+  defp build_ticket_edit_lines(ticket, state, width) do
+    []
+    |> add_edit_header_lines(ticket, state)
+    |> add_edit_metadata_lines(ticket, state, width)
+    |> add_edit_description_lines(ticket, state, width)
+    |> add_edit_acceptance_criteria_lines(ticket, state, width)
+    |> add_edit_implementation_notes_lines(ticket, state, width)
+  end
+
+  defp add_edit_header_lines(lines, ticket, state) do
+    is_active = state.edit_field == :title
+    title = if is_active, do: state.edit_buffer || "", else: ticket.title || "(untitled)"
+    header_text = "##{ticket.id}: #{title}"
+
+    lines ++ [{:edit_header, header_text, :title, is_active}, {:blank}]
+  end
+
+  defp add_edit_metadata_lines(lines, ticket, state, _width) do
+    lines
+    |> add_edit_field_line(:status, ticket, state)
+    |> add_edit_field_line(:type, ticket, state)
+    |> add_edit_field_line(:priority, ticket, state)
+    |> add_edit_field_line(:estimate, ticket, state)
+    |> add_edit_field_line(:labels, ticket, state)
+  end
+
+  defp add_edit_field_line(lines, field, ticket, state) do
+    is_active = state.edit_field == field
+    value = if is_active, do: state.edit_buffer || "", else: Utils.get_display_value(ticket, field)
+    color = field_value_color(field, ticket)
+
+    lines ++ [{:edit_field, field, value, color, is_active}]
+  end
+
+  defp field_value_color(:status, ticket), do: Utils.status_color(ticket.status)
+  defp field_value_color(:priority, ticket), do: Utils.priority_color(ticket.priority)
+  defp field_value_color(:labels, _ticket), do: Utils.colors().magenta
+  defp field_value_color(_, _), do: ""
+
+  defp add_edit_description_lines(lines, %{description: nil}, state, width) do
+    add_edit_section_lines(lines, :description, "", state, width)
+  end
+
+  defp add_edit_description_lines(lines, %{description: ""}, state, width) do
+    add_edit_section_lines(lines, :description, "", state, width)
+  end
+
+  defp add_edit_description_lines(lines, ticket, state, width) do
+    add_edit_section_lines(lines, :description, ticket.description, state, width)
+  end
+
+  defp add_edit_acceptance_criteria_lines(lines, %{acceptance_criteria: []}, state, width) do
+    add_edit_section_lines(lines, :acceptance_criteria, "", state, width)
+  end
+
+  defp add_edit_acceptance_criteria_lines(lines, ticket, state, width) do
+    content = Enum.join(ticket.acceptance_criteria, "\n")
+    add_edit_section_lines(lines, :acceptance_criteria, content, state, width)
+  end
+
+  defp add_edit_implementation_notes_lines(lines, %{implementation_notes: nil}, state, width) do
+    add_edit_section_lines(lines, :implementation_notes, "", state, width)
+  end
+
+  defp add_edit_implementation_notes_lines(lines, %{implementation_notes: ""}, state, width) do
+    add_edit_section_lines(lines, :implementation_notes, "", state, width)
+  end
+
+  defp add_edit_implementation_notes_lines(lines, ticket, state, width) do
+    add_edit_section_lines(lines, :implementation_notes, ticket.implementation_notes, state, width)
+  end
+
+  defp add_edit_section_lines(lines, field, content, state, width) do
+    is_active = state.edit_field == field
+    value = if is_active, do: state.edit_buffer || "", else: content
+    section_title = Utils.field_label(field)
+
+    section_header = [{:blank}, {:edit_section, section_title, field, is_active}]
+
+    text_lines =
+      value
+      |> String.split("\n")
+      |> Enum.with_index()
+      |> Enum.flat_map(fn {line, line_idx} ->
+        wrapped = Utils.wrap_text(line, width - 2)
+
+        if wrapped == [] do
+          [{:edit_text, "", field, is_active, line_idx, 0}]
+        else
+          wrapped
+          |> Enum.with_index()
+          |> Enum.map(fn {wrapped_line, wrap_idx} ->
+            {:edit_text, wrapped_line, field, is_active, line_idx, wrap_idx}
+          end)
+        end
+      end)
+
+    text_lines =
+      if text_lines == [] do
+        [{:edit_text, "", field, is_active, 0, 0}]
+      else
+        text_lines
+      end
+
+    lines ++ section_header ++ text_lines
+  end
+
+  defp build_edit_help_text(field) when field in @multiline_fields do
+    "Tab:next  Ctrl+S:save  Esc:cancel  ↑↓:lines  Enter:newline"
+  end
+
+  defp build_edit_help_text(_field) do
+    "Tab:next field  Enter:save  Esc:cancel"
+  end
+
+  defp render_edit_line_to_string({:edit_header, text, _field, is_active}, state, width) do
+    colors = Utils.colors()
+
+    if is_active do
+      render_inline_edit_field(text, state.edit_cursor, width, colors.bold <> colors.green)
+    else
+      " " <> colors.bold <> colors.green <> Utils.pad_content(text, width - 1) <> colors.reset
+    end
+  end
+
+  defp render_edit_line_to_string({:blank}, _state, width) do
+    String.duplicate(" ", width)
+  end
+
+  defp render_edit_line_to_string({:edit_field, field, value, color, is_active}, state, width) do
+    colors = Utils.colors()
+    label = Utils.field_label(field)
+    padded_label = String.pad_trailing(label <> ":", 12)
+    value_width = max(0, width - 13)
+
+    if is_active do
+      prefix = " " <> colors.green <> colors.bold <> padded_label <> colors.reset
+      render_inline_edit_after_prefix(value, state.edit_cursor, value_width, prefix, 13)
+    else
+      sliced_value = String.slice(value, 0, value_width)
+
+      " " <>
+        colors.dim <>
+        padded_label <>
+        colors.reset <> color <> String.pad_trailing(sliced_value, value_width) <> colors.reset
+    end
+  end
+
+  defp render_edit_line_to_string({:edit_section, title, _field, is_active}, _state, width) do
+    colors = Utils.colors()
+
+    if is_active do
+      " " <>
+        colors.green <>
+        colors.bold <> "▸ " <> Utils.pad_content(title, width - 3) <> colors.reset
+    else
+      " " <> colors.green <> colors.bold <> Utils.pad_content(title, width - 1) <> colors.reset
+    end
+  end
+
+  defp render_edit_line_to_string(
+         {:edit_text, text, _field, is_active, line_idx, wrap_idx},
+         state,
+         width
+       ) do
+    colors = Utils.colors()
+
+    if is_active and wrap_idx == 0 do
+      cursor = state.edit_cursor
+      buffer = state.edit_buffer || ""
+      lines = String.split(buffer, "\n")
+      {cursor_line, cursor_in_line} = find_cursor_position(lines, cursor)
+
+      if cursor_line == line_idx do
+        render_text_line_with_cursor(text, cursor_in_line, width)
+      else
+        if is_active do
+          " " <> colors.dim <> Utils.pad_content(text, width - 1) <> colors.reset
+        else
+          " " <> Utils.pad_content(text, width - 1)
+        end
+      end
+    else
+      if is_active do
+        colors = Utils.colors()
+        " " <> colors.dim <> Utils.pad_content(text, width - 1) <> colors.reset
+      else
+        " " <> Utils.pad_content(text, width - 1)
+      end
+    end
+  end
+
+  defp render_edit_line_to_string(line, _state, width) do
+    render_detail_line_to_string(line, width)
+  end
+
+  defp render_inline_edit_field(value, cursor, width, prefix_color) do
     colors = Utils.colors()
     cursor = min(cursor, String.length(value))
     {before, after_cursor} = String.split_at(value, cursor)
 
-    max_visible = width - indent_len
+    cursor_char = if after_cursor == "", do: " ", else: String.first(after_cursor)
+
+    after_char =
+      if String.length(after_cursor) > 1, do: String.slice(after_cursor, 1..-1//1), else: ""
+
+    content =
+      " " <>
+        prefix_color <>
+        before <> colors.reset <> colors.reverse <> cursor_char <> colors.reset <> after_char
+
+    used = 1 + String.length(before) + 1 + String.length(after_char)
+    padding = max(0, width - used)
+
+    content <> String.duplicate(" ", padding)
+  end
+
+  defp render_inline_edit_after_prefix(value, cursor, value_width, prefix, prefix_len) do
+    colors = Utils.colors()
+    cursor = min(cursor, String.length(value))
+    {before, after_cursor} = String.split_at(value, cursor)
+
+    max_visible = value_width
     visible_before = String.slice(before, -max(0, max_visible - 1), max_visible - 1)
     cursor_char = if after_cursor == "", do: " ", else: String.first(after_cursor)
 
@@ -177,11 +444,28 @@ defmodule Albedo.TUI.Renderer.Detail do
     visible_after = String.slice(after_char, 0, max(0, remaining))
 
     content =
-      @value_indent <>
+      prefix <>
         visible_before <>
         colors.reverse <> cursor_char <> colors.reset <> visible_after
 
-    used = indent_len + String.length(visible_before) + 1 + String.length(visible_after)
+    used = prefix_len + String.length(visible_before) + 1 + String.length(visible_after)
+    padding = max(0, prefix_len + value_width - used)
+
+    content <> String.duplicate(" ", padding)
+  end
+
+  defp render_text_line_with_cursor(line, cursor_in_line, width) do
+    colors = Utils.colors()
+    cursor_pos = min(cursor_in_line, String.length(line))
+    {before, after_cursor} = String.split_at(line, cursor_pos)
+
+    cursor_char = if after_cursor == "", do: " ", else: String.first(after_cursor)
+
+    after_char =
+      if String.length(after_cursor) > 1, do: String.slice(after_cursor, 1..-1//1), else: ""
+
+    content = " " <> before <> colors.reverse <> cursor_char <> colors.reset <> after_char
+    used = 1 + String.length(before) + 1 + String.length(after_char)
     padding = max(0, width - used)
 
     content <> String.duplicate(" ", padding)
@@ -222,7 +506,7 @@ defmodule Albedo.TUI.Renderer.Detail do
         String.duplicate(" ", width)
       end
     else
-      lines = build_file_content_lines(file, width - 8)
+      lines = build_file_content_lines(file, state.project_dir, width - 8)
       scroll = state.detail_scroll
 
       visible_line = Enum.at(lines, row + scroll)
@@ -235,20 +519,31 @@ defmodule Albedo.TUI.Renderer.Detail do
     end
   end
 
-  defp build_file_content_lines(file, width) do
-    case File.read(file.path) do
+  defp build_file_content_lines(_file, nil, _width) do
+    [{:error, "No project loaded"}]
+  end
+
+  defp build_file_content_lines(file, project_dir, width) do
+    file_path = Path.join(project_dir, file.filename)
+
+    case File.read(file_path) do
       {:ok, content} ->
-        lines = [{:header, file.name}, {:blank}]
+        title = file.title || file.filename
+        header_lines = [{:header, title}, {:blank}]
 
         content_lines =
           content
           |> String.split("\n")
-          |> Enum.flat_map(&parse_file_line(&1, file.type, width))
+          |> Enum.flat_map(&parse_file_line(&1, file.file_type, width))
 
-        lines ++ content_lines
+        header_lines ++ content_lines
 
       {:error, reason} ->
-        [{:header, file.name}, {:blank}, {:error, "Error reading file: #{inspect(reason)}"}]
+        [
+          {:header, file.title || file.filename},
+          {:blank},
+          {:error, "Error reading file: #{inspect(reason)}"}
+        ]
     end
   end
 
@@ -296,6 +591,12 @@ defmodule Albedo.TUI.Renderer.Detail do
 
   defp render_file_line_to_string({:blank}, width) do
     String.duplicate(" ", width)
+  end
+
+  defp render_file_line_to_string({:section, title}, width) do
+    colors = Utils.colors()
+    content_width = width - 1
+    " " <> colors.green <> colors.bold <> Utils.pad_content(title, content_width) <> colors.reset
   end
 
   defp render_file_line_to_string({:md_h1, text}, width) do

@@ -46,6 +46,7 @@ defmodule Albedo.MixProject do
 
   defp deps do
     [
+      {:ecto, "~> 3.12"},
       {:owl, "~> 0.12"},
       {:toml, "~> 0.7"},
       {:jason, "~> 1.4"},

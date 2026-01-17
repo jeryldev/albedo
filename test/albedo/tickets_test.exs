@@ -189,23 +189,29 @@ defmodule Albedo.TicketsTest do
       {:ok, data: data, existing_ticket: existing_ticket}
     end
 
-    test "given existing tickets, when adding new ticket, then auto-generates next id", %{
+    test "given existing tickets, when adding new ticket, then auto-generates UUID id", %{
       data: data
     } do
       {:ok, updated_data, ticket} = Tickets.add(data, %{title: "New ticket"})
 
-      assert ticket.id == "2"
+      assert is_binary(ticket.id)
+      assert String.length(ticket.id) == 36
+
+      assert ticket.id =~
+               ~r/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+
       assert ticket.title == "New ticket"
       assert ticket.status == :pending
       assert length(updated_data.tickets) == 2
     end
 
-    test "given empty ticket list, when adding first ticket, then generates id 1" do
+    test "given empty ticket list, when adding first ticket, then generates UUID id" do
       empty_data = Tickets.new("test", "task", [])
 
       {:ok, updated_data, ticket} = Tickets.add(empty_data, %{title: "First ticket"})
 
-      assert ticket.id == "1"
+      assert is_binary(ticket.id)
+      assert String.length(ticket.id) == 36
       assert length(updated_data.tickets) == 1
     end
 
@@ -240,7 +246,7 @@ defmodule Albedo.TicketsTest do
       assert updated_data.summary.total_points == 8
     end
 
-    test "given non-sequential ticket ids, when adding ticket, then uses max id + 1" do
+    test "given existing tickets, when adding new ticket, then generates unique UUID" do
       tickets = [
         Ticket.new(%{id: "5", title: "T5"}),
         Ticket.new(%{id: "10", title: "T10"})
@@ -250,7 +256,9 @@ defmodule Albedo.TicketsTest do
 
       {:ok, _updated_data, ticket} = Tickets.add(data, %{title: "New"})
 
-      assert ticket.id == "11"
+      assert is_binary(ticket.id)
+      assert String.length(ticket.id) == 36
+      assert ticket.id not in ["5", "10"]
     end
   end
 

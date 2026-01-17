@@ -63,7 +63,7 @@ defmodule Albedo.ChangesetTest do
       changeset = Changeset.cast({data, @types}, %{age: "abc"}, [:age])
 
       assert not changeset.valid?
-      assert {:age, {"age is not a valid integer", []}} in changeset.errors
+      assert {:age, {"is invalid", _}} = hd(changeset.errors)
     end
 
     test "casts boolean values" do
@@ -135,7 +135,7 @@ defmodule Albedo.ChangesetTest do
 
     test "casts datetime values" do
       data = %{created_at: nil}
-      now = DateTime.utc_now()
+      now = DateTime.utc_now() |> DateTime.truncate(:second)
 
       changeset = Changeset.cast({data, @types}, %{created_at: now}, [:created_at])
 
@@ -191,7 +191,7 @@ defmodule Albedo.ChangesetTest do
         |> Changeset.validate_required([:name])
 
       assert not changeset.valid?
-      assert {:name, {"can't be blank", []}} in changeset.errors
+      assert {:name, {"can't be blank", _}} = hd(changeset.errors)
     end
 
     test "fails when required field is empty string" do
@@ -202,12 +202,12 @@ defmodule Albedo.ChangesetTest do
       assert not changeset.valid?
     end
 
-    test "fails when required field is empty list" do
+    test "passes when required field is empty list (Ecto behavior)" do
       changeset =
         Changeset.cast({%{tags: nil}, @types}, %{tags: []}, [:tags])
         |> Changeset.validate_required([:tags])
 
-      assert not changeset.valid?
+      assert changeset.valid?
     end
   end
 
@@ -291,7 +291,7 @@ defmodule Albedo.ChangesetTest do
         Changeset.cast({%{name: nil}, @types}, %{}, [:name])
         |> Changeset.validate_required([:name])
 
-      assert {:error, %Changeset{valid?: false}} = Changeset.apply_action(changeset, :insert)
+      assert {:error, %Ecto.Changeset{valid?: false}} = Changeset.apply_action(changeset, :insert)
     end
   end
 end

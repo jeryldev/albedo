@@ -8,7 +8,7 @@ defmodule Albedo.TUI.State do
   - State.Editing - Edit mode, input mode, confirm mode
   """
 
-  alias Albedo.Tickets
+  alias Albedo.{Research, Tickets}
   alias Albedo.TUI.State.{Editing, Modal}
   alias Albedo.Utils.Helpers
 
@@ -48,23 +48,21 @@ defmodule Albedo.TUI.State do
     :modal_task_ref
   ]
 
+  alias Albedo.Research.ResearchFile
+
   @type panel :: :projects | :tickets | :research | :detail
   @type mode :: :normal | :command | :confirm | :edit | :input | :help | :modal
-
-  @type research_file :: %{
-          name: String.t(),
-          path: String.t(),
-          type: :markdown | :json
-        }
 
   @type modal_data :: %{
           type: :plan | :analyze,
           phase: :input | :running | :completed | :failed,
-          name: String.t(),
+          path: String.t(),
+          title: String.t(),
           task: String.t(),
-          name_buffer: String.t(),
+          path_buffer: String.t(),
+          title_buffer: String.t(),
           task_buffer: String.t(),
-          active_field: :name | :title | :task,
+          active_field: :path | :title | :task,
           cursor: non_neg_integer(),
           logs: [String.t()],
           result: map() | nil,
@@ -82,7 +80,7 @@ defmodule Albedo.TUI.State do
           viewed_ticket: non_neg_integer() | nil,
           selected_file: non_neg_integer() | nil,
           viewed_file: non_neg_integer() | nil,
-          research_files: [research_file()],
+          research_files: [ResearchFile.t()],
           active_panel: panel(),
           detail_content: :ticket | :research,
           panel_scroll: %{
@@ -278,37 +276,40 @@ defmodule Albedo.TUI.State do
     }
   end
 
+  @doc "Reloads research files from disk for the given project directory."
+  def reload_research_files(%__MODULE__{} = state, project_dir) do
+    current_file = current_research_file(state)
+    current_filename = if current_file, do: current_file.filename, else: nil
+
+    files = load_research_files(project_dir)
+
+    new_idx = find_file_index_by_filename(files, current_filename)
+
+    %{state | research_files: files, selected_file: new_idx, viewed_file: new_idx}
+  end
+
+  defp find_file_index_by_filename(_files, nil), do: nil
+  defp find_file_index_by_filename([], _filename), do: nil
+
+  defp find_file_index_by_filename(files, filename) do
+    Enum.find_index(files, &(&1.filename == filename))
+  end
+
   defp load_research_files(project_dir) do
-    case File.ls(project_dir) do
-      {:ok, files} ->
-        files
-        |> Enum.filter(&research_file?/1)
-        |> Enum.sort()
-        |> Enum.map(fn file ->
-          %{
-            name: file,
-            path: Path.join(project_dir, file),
-            type: file_type(file)
-          }
-        end)
+    case Research.load(project_dir) do
+      {:ok, research_data} ->
+        synced_data = Research.sync_with_disk(project_dir, research_data)
+        Research.save(project_dir, synced_data)
+        sort_files_by_created_at(synced_data.files)
 
       {:error, reason} ->
-        Logger.debug("Failed to list research files in #{project_dir}: #{inspect(reason)}")
+        Logger.debug("Failed to load research files in #{project_dir}: #{inspect(reason)}")
         []
     end
   end
 
-  defp research_file?(name) do
-    ext = Path.extname(name)
-    ext in [".md", ".json"]
-  end
-
-  defp file_type(name) do
-    case Path.extname(name) do
-      ".md" -> :markdown
-      ".json" -> :json
-      _ -> :unknown
-    end
+  defp sort_files_by_created_at(files) do
+    Enum.sort_by(files, & &1.timestamps.created_at, {:desc, DateTime})
   end
 
   @doc "Returns the currently selected project or nil."
@@ -564,6 +565,8 @@ defmodule Albedo.TUI.State do
   def edit_delete_char(state), do: Editing.delete_char(state)
   def edit_move_cursor_left(state), do: Editing.move_cursor_left(state)
   def edit_move_cursor_right(state), do: Editing.move_cursor_right(state)
+  def edit_move_cursor_up(state), do: Editing.move_cursor_up(state)
+  def edit_move_cursor_down(state), do: Editing.move_cursor_down(state)
   def edit_cursor_home(state), do: Editing.cursor_home(state)
   def edit_cursor_end(state), do: Editing.cursor_end(state)
   defdelegate get_edit_changes(state), to: Editing

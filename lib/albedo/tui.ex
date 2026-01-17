@@ -6,7 +6,7 @@ defmodule Albedo.TUI do
   Uses a pure Elixir approach with raw terminal mode and ANSI escape codes.
   """
 
-  alias Albedo.{Config, Project, Tickets}
+  alias Albedo.{Config, Project, Research, Tickets}
   alias Albedo.TUI.{LogHandler, Renderer, State, Terminal}
   alias Albedo.Utils.Id
 
@@ -171,7 +171,16 @@ defmodule Albedo.TUI do
     |> State.prev_edit_field()
   end
 
+  defp dispatch_edit_input(%State{edit_field: field} = state, :enter, _projects_dir)
+       when field in [:description, :acceptance_criteria, :implementation_notes] do
+    State.edit_insert_char(state, "\n")
+  end
+
   defp dispatch_edit_input(state, :enter, projects_dir) do
+    save_and_exit_edit(state, projects_dir)
+  end
+
+  defp dispatch_edit_input(state, :ctrl_s, projects_dir) do
     save_and_exit_edit(state, projects_dir)
   end
 
@@ -193,6 +202,16 @@ defmodule Albedo.TUI do
 
   defp dispatch_edit_input(state, :end, _projects_dir) do
     State.edit_cursor_end(state)
+  end
+
+  defp dispatch_edit_input(%State{edit_field: field} = state, :up, _projects_dir)
+       when field in [:description, :acceptance_criteria, :implementation_notes] do
+    State.edit_move_cursor_up(state)
+  end
+
+  defp dispatch_edit_input(%State{edit_field: field} = state, :down, _projects_dir)
+       when field in [:description, :acceptance_criteria, :implementation_notes] do
+    State.edit_move_cursor_down(state)
   end
 
   defp dispatch_edit_input(state, {:char, char}, _projects_dir) do
@@ -329,11 +348,11 @@ defmodule Albedo.TUI do
   defp dispatch_modal_mode(state, _, _projects_dir), do: state
 
   defp handle_modal_submit(
-         %State{modal_data: %{name_buffer: name, task_buffer: task}} = state,
+         %State{modal_data: %{title_buffer: title, task_buffer: task}} = state,
          _projects_dir
        )
-       when name == "" or task == "" do
-    State.add_modal_log(state, "Error: Both fields are required")
+       when title == "" or task == "" do
+    State.add_modal_log(state, "Error: Title and task are required")
   end
 
   defp handle_modal_submit(%State{modal: :plan} = state, projects_dir) do
@@ -341,7 +360,7 @@ defmodule Albedo.TUI do
   end
 
   defp handle_modal_submit(
-         %State{modal: :analyze, modal_data: %{name_buffer: path}} = state,
+         %State{modal: :analyze, modal_data: %{path_buffer: path}} = state,
          projects_dir
        ) do
     expanded_path = Path.expand(path)
@@ -540,6 +559,50 @@ defmodule Albedo.TUI do
     end
   end
 
+  defp handle_add_research_file(%State{project_dir: nil} = state) do
+    State.set_message(state, "Load a project first (Enter on projects panel)")
+  end
+
+  defp handle_add_research_file(%State{project_dir: project_dir} = state) do
+    with {:ok, research_data} <- Research.load(project_dir),
+         placeholder_title <- generate_placeholder_title(research_data),
+         attrs <- %{title: placeholder_title, file_type: :markdown},
+         {:ok, updated_data, _file} <- Research.create_file(project_dir, research_data, attrs),
+         :ok <- Research.save(project_dir, updated_data) do
+      new_idx = length(updated_data.files) - 1
+
+      state
+      |> State.reload_research_files(project_dir)
+      |> Map.put(:selected_file, new_idx)
+      |> Map.put(:viewed_file, new_idx)
+      |> Map.put(:active_panel, :detail)
+      |> Map.put(:detail_content, :research)
+      |> State.enter_edit_mode()
+    else
+      {:error, reason} ->
+        State.set_message(state, "Failed to create file: #{inspect(reason)}")
+    end
+  end
+
+  defp generate_placeholder_title(research_data) do
+    existing_names =
+      research_data.files
+      |> Enum.map(& &1.filename)
+      |> MapSet.new()
+
+    find_available_name(existing_names, 1)
+  end
+
+  defp find_available_name(existing, n) do
+    name = if n == 1, do: "untitled.md", else: "untitled_#{n}.md"
+
+    if MapSet.member?(existing, name) do
+      find_available_name(existing, n + 1)
+    else
+      if n == 1, do: "Untitled", else: "Untitled #{n}"
+    end
+  end
+
   defp enter_edit_mode(%State{data: nil} = state) do
     State.set_message(state, "No project loaded")
   end
@@ -554,6 +617,19 @@ defmodule Albedo.TUI do
     end
   end
 
+  defp save_current_field(%State{detail_content: :research, project_dir: project_dir} = state) do
+    file = State.current_research_file(state)
+    changes = State.get_edit_changes(state)
+
+    with {:ok, research_data} <- Research.load(project_dir),
+         {:ok, updated_data, _updated_file} <- Research.edit(research_data, file.id, changes) do
+      Research.save(project_dir, updated_data)
+      State.reload_research_files(state, project_dir)
+    else
+      _ -> state
+    end
+  end
+
   defp save_current_field(%State{data: data} = state) do
     ticket = State.current_ticket(state)
     changes = State.get_edit_changes(state)
@@ -564,6 +640,33 @@ defmodule Albedo.TUI do
 
       {:error, :not_found} ->
         state
+    end
+  end
+
+  defp save_and_exit_edit(
+         %State{detail_content: :research, project_dir: project_dir} = state,
+         _projects_dir
+       ) do
+    file = State.current_research_file(state)
+    changes = State.get_edit_changes(state)
+
+    with {:ok, research_data} <- Research.load(project_dir),
+         {:ok, updated_data, _updated_file} <- Research.edit(research_data, file.id, changes),
+         :ok <- Research.save(project_dir, updated_data) do
+      state
+      |> State.reload_research_files(project_dir)
+      |> State.exit_edit_mode()
+      |> State.set_message("Research file saved")
+    else
+      {:error, :not_found} ->
+        state
+        |> State.exit_edit_mode()
+        |> State.set_message("Research file not found")
+
+      {:error, reason} ->
+        state
+        |> State.exit_edit_mode()
+        |> State.set_message("Save failed: #{inspect(reason)}")
     end
   end
 
@@ -608,6 +711,29 @@ defmodule Albedo.TUI do
       nil -> State.set_message(state, "No ticket selected")
       {:error, :not_found} -> State.set_message(state, "Ticket not found")
       {:error, reason} -> State.set_message(state, "Failed to save: #{inspect(reason)}")
+    end
+  end
+
+  defp execute_delete_research_file(%State{project_dir: nil} = state) do
+    State.set_message(state, "No project loaded")
+  end
+
+  defp execute_delete_research_file(%State{project_dir: project_dir} = state) do
+    with file when not is_nil(file) <- State.current_research_file(state),
+         {:ok, research_data} <- Research.load(project_dir),
+         {:ok, updated_data, _deleted} <-
+           Research.delete_file(project_dir, research_data, file.id),
+         :ok <- Research.save(project_dir, updated_data) do
+      new_idx = max(0, state.selected_file - 1)
+
+      state
+      |> State.reload_research_files(project_dir)
+      |> Map.put(:selected_file, new_idx)
+      |> State.set_message("Deleted research file: #{file.filename}")
+    else
+      nil -> State.set_message(state, "No file selected")
+      {:error, :not_found} -> State.set_message(state, "File not found")
+      {:error, reason} -> State.set_message(state, "Failed to delete: #{inspect(reason)}")
     end
   end
 
@@ -701,6 +827,15 @@ defmodule Albedo.TUI do
     |> execute_delete_ticket()
   end
 
+  defp execute_confirmed_action(
+         %State{confirm_action: :delete_research_file} = state,
+         _projects_dir
+       ) do
+    state
+    |> State.exit_confirm_mode()
+    |> execute_delete_research_file()
+  end
+
   defp execute_confirmed_action(state, _projects_dir) do
     State.exit_confirm_mode(state)
   end
@@ -713,8 +848,12 @@ defmodule Albedo.TUI do
     handle_add_ticket(state)
   end
 
+  defp handle_new(%State{active_panel: :research} = state) do
+    handle_add_research_file(state)
+  end
+
   defp handle_new(state) do
-    State.set_message(state, "Switch to projects or tickets panel to create")
+    State.set_message(state, "Switch to projects, tickets, or research panel to create")
   end
 
   defp handle_plan(%State{active_panel: :projects} = state) do
@@ -750,6 +889,19 @@ defmodule Albedo.TUI do
     enter_edit_mode(state)
   end
 
+  defp handle_edit(%State{active_panel: :research} = state) do
+    case State.current_research_file(state) do
+      nil ->
+        State.set_message(state, "No research file selected")
+
+      _file ->
+        state
+        |> Map.put(:active_panel, :detail)
+        |> Map.put(:detail_content, :research)
+        |> State.enter_edit_mode()
+    end
+  end
+
   defp handle_edit(state), do: state
 
   defp handle_delete(%State{active_panel: :projects} = state) do
@@ -782,16 +934,33 @@ defmodule Albedo.TUI do
     end
   end
 
+  defp handle_delete(%State{active_panel: :research} = state) do
+    case State.current_research_file(state) do
+      nil ->
+        State.set_message(state, "No research file selected")
+
+      file ->
+        title = String.slice(file.title || "(untitled)", 0, 30)
+
+        State.enter_confirm_mode(
+          state,
+          :delete_research_file,
+          "Delete research file '#{title}'? (y/n)"
+        )
+    end
+  end
+
   defp handle_delete(state), do: state
 
   defp create_new_project(state, task, projects_dir) do
-    existing_ids = Enum.map(state.projects, & &1.id)
-    unique_id = Id.generate_unique_project_id(task, existing_ids)
-    project_state = Project.State.new(".", task, project: unique_id)
+    existing_dirs = Enum.map(state.projects, &Path.basename(&1.project_dir))
+    unique_dir = Id.generate_unique_dir_name(task, existing_dirs)
+    project_state = Project.State.new(".", task, project: unique_dir)
 
     case Project.State.save(project_state) do
       :ok ->
         project_path = project_state.project_dir
+        dir_name = Path.basename(project_path)
 
         state
         |> State.exit_input_mode()
@@ -799,7 +968,7 @@ defmodule Albedo.TUI do
         |> Map.put(:current_project, 0)
         |> State.load_project_without_tickets(project_path)
         |> State.set_active_panel(:tickets)
-        |> State.set_message("Created project: #{project_state.id}. Press 'n' to add tickets.")
+        |> State.set_message("Created project: #{dir_name}. Press 'n' to add tickets.")
 
       {:error, reason} ->
         state
@@ -870,7 +1039,7 @@ defmodule Albedo.TUI do
   end
 
   defp run_plan(state, _projects_dir) do
-    name = state.modal_data.name_buffer
+    title = state.modal_data.title_buffer
     task = state.modal_data.task_buffer
     parent = self()
 
@@ -879,14 +1048,14 @@ defmodule Albedo.TUI do
     modal_state =
       state
       |> State.start_modal_operation()
-      |> State.add_modal_log("Project: #{name}")
+      |> State.add_modal_log("Project: #{title}")
       |> State.add_modal_log("Task: #{task}")
       |> State.add_modal_log("")
 
     pid =
       spawn(fn ->
         result =
-          Project.start_greenfield(name, task,
+          Project.start_greenfield(title, task,
             stream: false,
             silent: true,
             progress_pid: parent

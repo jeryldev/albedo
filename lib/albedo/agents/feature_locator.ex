@@ -42,7 +42,7 @@ defmodule Albedo.Agents.FeatureLocator do
         findings = %{
           keywords: keywords,
           search_results: search_results,
-          content: response
+          description: response
         }
 
         {:ok, findings}
@@ -53,7 +53,7 @@ defmodule Albedo.Agents.FeatureLocator do
   end
 
   @impl Albedo.Agents.Base
-  def format_output(findings), do: findings.content
+  def format_output(findings), do: findings.description
 
   defp extract_keywords(task) do
     task

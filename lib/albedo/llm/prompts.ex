@@ -725,7 +725,7 @@ defmodule Albedo.LLM.Prompts do
           nil
 
         value ->
-          "## #{key |> to_string() |> String.replace("_", " ") |> String.capitalize()}\n#{value[:content] || inspect(value)}"
+          "## #{key |> to_string() |> String.replace("_", " ") |> String.capitalize()}\n#{value[:description] || inspect(value)}"
       end
     end)
     |> Enum.reject(&is_nil/1)
@@ -736,7 +736,7 @@ defmodule Albedo.LLM.Prompts do
 
   defp summarize_context(value) when is_map(value) do
     cond do
-      Map.has_key?(value, :content) -> String.slice(value.content, 0, 500) <> "..."
+      Map.has_key?(value, :description) -> String.slice(value.description, 0, 500) <> "..."
       Map.has_key?(value, :summary) -> value.summary
       true -> inspect(value, limit: 500)
     end
@@ -746,8 +746,8 @@ defmodule Albedo.LLM.Prompts do
 
   defp format_tech_stack_context(context) when is_map(context) do
     case context[:tech_stack] do
-      %{content: content} when is_binary(content) ->
-        content
+      %{description: description} when is_binary(description) ->
+        description
 
       _ ->
         if context[:stack] do

@@ -5,7 +5,6 @@ defmodule Albedo.Tickets do
   """
 
   alias Albedo.Tickets.Ticket
-  alias Albedo.Utils.Id
 
   @tickets_file "tickets.json"
   @version "1.0"
@@ -167,8 +166,8 @@ defmodule Albedo.Tickets do
     end
   end
 
-  defp compute_next_id(tickets) do
-    Id.next_ticket_id(tickets)
+  defp compute_next_id(_tickets) do
+    Ecto.UUID.generate()
   end
 
   def reset_all(tickets_data) do

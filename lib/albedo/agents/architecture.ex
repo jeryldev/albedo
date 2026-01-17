@@ -34,7 +34,7 @@ defmodule Albedo.Agents.Architecture do
       {:ok, response} ->
         findings = %{
           greenfield: true,
-          content: response
+          description: response
         }
 
         {:ok, findings}
@@ -68,7 +68,7 @@ defmodule Albedo.Agents.Architecture do
             structure: tree,
             contexts: structure_info[:contexts],
             entry_points: structure_info[:entry_points],
-            content: response
+            description: response
           }
 
           {:ok, findings}
@@ -81,7 +81,7 @@ defmodule Albedo.Agents.Architecture do
 
   @impl Albedo.Agents.Base
   def format_output(findings) do
-    findings.content
+    findings.description
   end
 
   defp analyze_structure(path, project_type) do

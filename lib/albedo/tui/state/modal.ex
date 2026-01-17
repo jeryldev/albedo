@@ -14,13 +14,14 @@ defmodule Albedo.TUI.State.Modal do
     modal_data = %{
       type: type,
       phase: :input,
-      name: "",
+      path: "",
+      title: "",
       task: "",
-      name_buffer: default_path,
+      path_buffer: default_path,
       title_buffer: "",
       task_buffer: "",
-      active_field: :name,
-      cursor: String.length(default_path),
+      active_field: if(type == :analyze, do: :path, else: :title),
+      cursor: if(type == :analyze, do: String.length(default_path), else: 0),
       logs: [],
       result: nil,
       current_agent: 0,
@@ -45,7 +46,8 @@ defmodule Albedo.TUI.State.Modal do
     updated_data = %{
       data
       | phase: :running,
-        name: data.name_buffer,
+        path: data.path_buffer,
+        title: data.title_buffer,
         task: data.task_buffer,
         logs: ["Starting #{data.type}..."]
     }
@@ -128,8 +130,8 @@ defmodule Albedo.TUI.State.Modal do
     %{state | modal_data: updated_data}
   end
 
-  @field_cycle_analyze [:name, :title, :task]
-  @field_cycle_plan [:name, :task]
+  @field_cycle_analyze [:path, :title, :task]
+  @field_cycle_plan [:title, :task]
 
   @doc """
   Move to the next modal field.
@@ -169,8 +171,8 @@ defmodule Albedo.TUI.State.Modal do
     Enum.at(cycle, next_idx)
   end
 
-  defp get_buffer_for_field(data, :name), do: data.name_buffer
-  defp get_buffer_for_field(data, :title), do: data.title_buffer || ""
+  defp get_buffer_for_field(data, :path), do: data.path_buffer
+  defp get_buffer_for_field(data, :title), do: data.title_buffer
   defp get_buffer_for_field(data, :task), do: data.task_buffer
 
   @doc """
@@ -204,8 +206,8 @@ defmodule Albedo.TUI.State.Modal do
     %{state | modal_scroll: min(max_scroll, scroll + 1)}
   end
 
-  defp get_active_buffer(%{active_field: :name, name_buffer: buffer}),
-    do: {:name_buffer, buffer}
+  defp get_active_buffer(%{active_field: :path, path_buffer: buffer}),
+    do: {:path_buffer, buffer}
 
   defp get_active_buffer(%{active_field: :title, title_buffer: buffer}),
     do: {:title_buffer, buffer}

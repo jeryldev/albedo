@@ -36,7 +36,7 @@ defmodule Albedo.Agents.DomainResearcher do
         findings = %{
           task: task,
           detected_domain: detected_domain,
-          content: response
+          description: response
         }
 
         {:ok, findings}
@@ -48,7 +48,7 @@ defmodule Albedo.Agents.DomainResearcher do
 
   @impl Albedo.Agents.Base
   def format_output(findings) do
-    findings.content
+    findings.description
   end
 
   defp detect_domain(task) do

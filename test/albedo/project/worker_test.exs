@@ -37,7 +37,7 @@ defmodule Albedo.Project.WorkerTest do
       state =
         State.new("/tmp/test", "Test task", [])
         |> State.start_phase(:domain_research)
-        |> State.complete_phase(:domain_research, %{content: "test"})
+        |> State.complete_phase(:domain_research, %{description: "test"})
 
       assert state.phases[:domain_research].status == :completed
     end

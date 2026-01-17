@@ -11,7 +11,8 @@ defmodule Albedo.Project.StateTest do
       assert state.task == "Add user auth"
       assert state.state == :created
       assert is_binary(state.id)
-      assert String.contains?(state.id, "add-user-auth")
+      assert String.length(state.id) == 36
+      assert state.id =~ ~r/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
     end
 
     test "initializes all phases as pending" do
@@ -100,12 +101,12 @@ defmodule Albedo.Project.StateTest do
     test "marks phase as completed with findings" do
       state = State.new("/path", "Task")
       state = State.start_phase(state, :domain_research)
-      state = State.complete_phase(state, :domain_research, %{content: "findings"})
+      state = State.complete_phase(state, :domain_research, %{description: "findings"})
 
       assert state.phases[:domain_research].status == :completed
       assert state.phases[:domain_research].completed_at != nil
       assert state.phases[:domain_research].duration_ms != nil
-      assert state.context[:domain_research] == %{content: "findings"}
+      assert state.context[:domain_research] == %{description: "findings"}
     end
 
     test "transitions to next phase state" do

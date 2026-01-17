@@ -3,6 +3,7 @@ defmodule Albedo.Project.State do
   Project state struct and state machine logic.
   """
 
+  alias Albedo.Research.ResearchFile
   alias Albedo.Utils.Id
 
   @type phase_status :: :pending | :in_progress | :completed | :failed | :skipped
@@ -49,7 +50,8 @@ defmodule Albedo.Project.State do
           },
           context: map(),
           clarifying_questions: list(map()),
-          summary: map() | nil
+          summary: map() | nil,
+          research_files: [ResearchFile.t()]
         }
 
   defstruct [
@@ -64,7 +66,8 @@ defmodule Albedo.Project.State do
     phases: %{},
     context: %{},
     clarifying_questions: [],
-    summary: nil
+    summary: nil,
+    research_files: []
   ]
 
   @phases [
@@ -102,9 +105,10 @@ defmodule Albedo.Project.State do
   """
   def new(codebase_path, task, opts \\ []) do
     now = DateTime.utc_now()
-    id = Id.generate_project_id(task, opts[:project])
+    id = Ecto.UUID.generate()
+    dir_name = Id.slugify(opts[:project] || task)
     config = Albedo.Config.load!()
-    project_dir = Path.join(Albedo.Config.projects_dir(config), id)
+    project_dir = Path.join(Albedo.Config.projects_dir(config), dir_name)
 
     %__MODULE__{
       id: id,
@@ -118,7 +122,8 @@ defmodule Albedo.Project.State do
       phases: init_phases(),
       context: %{},
       clarifying_questions: [],
-      summary: nil
+      summary: nil,
+      research_files: []
     }
   end
 
@@ -128,10 +133,10 @@ defmodule Albedo.Project.State do
   """
   def new_greenfield(project_name, task, opts \\ []) do
     now = DateTime.utc_now()
-    custom_name = opts[:project] || project_name
-    id = Id.generate_project_id(task, custom_name)
+    id = Ecto.UUID.generate()
+    dir_name = Id.slugify(opts[:project] || project_name)
     config = Albedo.Config.load!()
-    project_dir = Path.join(Albedo.Config.projects_dir(config), id)
+    project_dir = Path.join(Albedo.Config.projects_dir(config), dir_name)
 
     %__MODULE__{
       id: id,
@@ -150,7 +155,8 @@ defmodule Albedo.Project.State do
         database: opts[:database]
       },
       clarifying_questions: [],
-      summary: nil
+      summary: nil,
+      research_files: []
     }
   end
 
@@ -403,7 +409,8 @@ defmodule Albedo.Project.State do
       "config" => config_to_json(state.config),
       "phases" => phases_to_json(state.phases),
       "clarifying_questions" => state.clarifying_questions,
-      "summary" => state.summary
+      "summary" => state.summary,
+      "research_files" => Enum.map(state.research_files, &ResearchFile.to_json/1)
     }
   end
 
@@ -440,8 +447,15 @@ defmodule Albedo.Project.State do
       phases: phases_from_json(data["phases"]),
       context: %{},
       clarifying_questions: data["clarifying_questions"] || [],
-      summary: atomize_summary(data["summary"])
+      summary: atomize_summary(data["summary"]),
+      research_files: research_files_from_json(data["research_files"])
     }
+  end
+
+  defp research_files_from_json(nil), do: []
+
+  defp research_files_from_json(files) when is_list(files) do
+    Enum.map(files, &ResearchFile.from_json/1)
   end
 
   defp atomize_summary(nil), do: nil

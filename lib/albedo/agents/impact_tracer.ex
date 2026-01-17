@@ -32,7 +32,7 @@ defmodule Albedo.Agents.ImpactTracer do
         findings = %{
           feature_files: feature_files,
           dependencies: dependency_info,
-          content: response
+          description: response
         }
 
         {:ok, findings}
@@ -43,7 +43,7 @@ defmodule Albedo.Agents.ImpactTracer do
   end
 
   @impl Albedo.Agents.Base
-  def format_output(findings), do: findings.content
+  def format_output(findings), do: findings.description
 
   defp extract_feature_files(context) do
     search_results = get_in(context, [:feature_location, :search_results]) || %{}

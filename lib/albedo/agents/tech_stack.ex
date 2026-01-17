@@ -40,7 +40,7 @@ defmodule Albedo.Agents.TechStack do
           greenfield: true,
           recommended_stack: context[:stack],
           database: context[:database],
-          content: response
+          description: response
         }
 
         {:ok, findings}
@@ -95,7 +95,7 @@ defmodule Albedo.Agents.TechStack do
             infrastructure: infrastructure,
             elixir_version: elixir_version,
             dependencies: deps,
-            content: response
+            description: response
           }
 
           {:ok, findings}
@@ -108,7 +108,7 @@ defmodule Albedo.Agents.TechStack do
 
   @impl Albedo.Agents.Base
   def format_output(findings) do
-    findings.content
+    findings.description
   end
 
   defp read_package_files(path) do

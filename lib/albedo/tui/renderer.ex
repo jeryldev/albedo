@@ -177,11 +177,11 @@ defmodule Albedo.TUI.Renderer do
   end
 
   defp status_bar_help(:tickets) do
-    " j/k:nav  Tab:panel  s:start  d:done  r:reset  c:create  e:edit  x:del  ?:help  q:quit "
+    " j/k:nav  Tab:panel  s:start  d:done  r:reset  n:new  e:edit  x:del  ?:help  q:quit "
   end
 
   defp status_bar_help(:research) do
-    " j/k:nav  Tab:panel  ?:help  q:quit "
+    " j/k:nav  Tab:panel  Enter:view  n:new  e:edit  x:del  ?:help  q:quit "
   end
 
   defp status_bar_help(:detail) do

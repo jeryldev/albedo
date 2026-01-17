@@ -52,7 +52,7 @@ defmodule Albedo.TUI.Renderer.Modal do
     title =
       case state.modal_data.phase do
         :input -> " #{type_label} "
-        _ -> " #{type_label}: #{state.modal_data.name} "
+        _ -> " #{type_label}: #{state.modal_data.title} "
       end
 
     title = String.slice(title, 0, modal_width - 4)
@@ -139,37 +139,31 @@ defmodule Albedo.TUI.Renderer.Modal do
     border_chars = Utils.border_chars()
     data = state.modal_data
     is_analyze = state.modal == :analyze
-    name_label = if is_analyze, do: "Codebase Path:", else: "Project Name:"
 
-    name_lines = wrap_field_text(data.name_buffer, width - 3)
-    name_line_count = max(1, length(name_lines))
-
-    title_lines = if is_analyze, do: wrap_field_text(data.title_buffer, width - 3), else: []
-    title_line_count = if is_analyze, do: max(1, length(title_lines)), else: 0
-
+    path_lines = if is_analyze, do: wrap_field_text(data.path_buffer, width - 3), else: []
+    title_lines = wrap_field_text(data.title_buffer, width - 3)
     task_lines = wrap_field_text(data.task_buffer, width - 3)
-    task_line_count = max(1, length(task_lines))
 
     lines = []
 
-    lines = lines ++ [build_field_label(name_label, data.active_field == :name)]
-
-    lines =
-      lines ++
-        build_multiline_field(name_lines, data.cursor, width, data.active_field == :name)
-
     lines =
       if is_analyze do
-        lines = lines ++ [""]
+        lines = lines ++ [build_field_label("Codebase Path:", data.active_field == :path)]
 
         lines =
-          lines ++ [build_field_label("Project Name (optional):", data.active_field == :title)]
+          lines ++
+            build_multiline_field(path_lines, data.cursor, width, data.active_field == :path)
 
-        lines ++
-          build_multiline_field(title_lines, data.cursor, width, data.active_field == :title)
+        lines ++ [""]
       else
         lines
       end
+
+    lines = lines ++ [build_field_label("Project Title:", data.active_field == :title)]
+
+    lines =
+      lines ++
+        build_multiline_field(title_lines, data.cursor, width, data.active_field == :title)
 
     lines = lines ++ [""]
     lines = lines ++ [build_field_label("Task Description:", data.active_field == :task)]
@@ -178,8 +172,12 @@ defmodule Albedo.TUI.Renderer.Modal do
       lines ++
         build_multiline_field(task_lines, data.cursor, width, data.active_field == :task)
 
+    path_line_count = if is_analyze, do: max(1, length(path_lines)), else: 0
+    title_line_count = max(1, length(title_lines))
+    task_line_count = max(1, length(task_lines))
+
     form_height =
-      1 + name_line_count + if(is_analyze, do: 1 + 1 + title_line_count, else: 0) + 1 + 1 +
+      if(is_analyze, do: 1 + path_line_count + 1, else: 0) + 1 + title_line_count + 1 + 1 +
         task_line_count
 
     lines =

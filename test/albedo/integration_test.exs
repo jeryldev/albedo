@@ -132,7 +132,7 @@ defmodule Albedo.IntegrationTest do
       state =
         state
         |> State.start_phase(:domain_research)
-        |> State.complete_phase(:domain_research, %{content: "Research done"})
+        |> State.complete_phase(:domain_research, %{description: "Research done"})
 
       assert State.first_incomplete_phase(state) == :tech_stack
 

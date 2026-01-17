@@ -17,6 +17,7 @@ defmodule Albedo.CLI do
   @cmd_config "config"
   @cmd_path "path"
   @cmd_tickets "tickets"
+  @cmd_research "research"
   @cmd_tui "tui"
 
   @doc """
@@ -187,6 +188,23 @@ defmodule Albedo.CLI do
 
     merged_opts = Keyword.merge(opts, extra_opts)
     Commands.Tickets.dispatch(remaining, merged_opts)
+  end
+
+  defp run_command([@cmd_research | subcommand], opts) do
+    {extra_opts, remaining, _} =
+      OptionParser.parse(subcommand,
+        strict: [
+          project: :string,
+          type: :string,
+          json: :boolean,
+          title: :string,
+          description: :string,
+          yes: :boolean
+        ]
+      )
+
+    merged_opts = Keyword.merge(opts, extra_opts)
+    Commands.Research.dispatch(remaining, merged_opts)
   end
 
   defp run_command([@cmd_tui | _], _opts) do

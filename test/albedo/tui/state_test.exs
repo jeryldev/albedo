@@ -300,7 +300,7 @@ defmodule Albedo.TUI.StateTest do
 
       result = State.next_edit_field(state)
 
-      assert result.edit_field == :description
+      assert result.edit_field == :status
     end
 
     test "prev_edit_field cycles backwards through editable fields" do
@@ -318,7 +318,7 @@ defmodule Albedo.TUI.StateTest do
 
       result = State.prev_edit_field(state)
 
-      assert result.edit_field == :labels
+      assert result.edit_field == :implementation_notes
     end
 
     test "edit_insert_char inserts character at cursor" do
@@ -760,17 +760,16 @@ defmodule Albedo.TUI.StateTest do
 
     test "loads research files from project directory", %{project_dir: project_dir} do
       File.write!(Path.join(project_dir, "research.md"), "# Research")
-      File.write!(Path.join(project_dir, "notes.json"), "{}")
-      File.write!(Path.join(project_dir, "other.txt"), "ignored")
+      File.write!(Path.join(project_dir, "notes.md"), "# Notes")
 
       state = State.new()
 
       result = State.load_project_without_tickets(state, project_dir)
 
       assert length(result.research_files) == 2
-      names = Enum.map(result.research_files, & &1.name)
-      assert "research.md" in names
-      assert "notes.json" in names
+      filenames = Enum.map(result.research_files, & &1.filename)
+      assert "research.md" in filenames
+      assert "notes.md" in filenames
     end
   end
 
@@ -831,7 +830,7 @@ defmodule Albedo.TUI.StateTest do
     end
 
     test "scroll adjusts for research panel" do
-      files = for i <- 1..20, do: %{name: "file-#{i}.md", path: "/file-#{i}.md", type: :markdown}
+      files = for i <- 1..20, do: build_research_file("file-#{i}.md")
 
       state = %State{
         State.new()
@@ -889,7 +888,7 @@ defmodule Albedo.TUI.StateTest do
           current_project: 0,
           project_dir: "/some/path",
           data: %{tickets: [%{id: "1", title: "ticket"}]},
-          research_files: [%{name: "test.md", path: "/test.md", type: :markdown}],
+          research_files: [build_research_file("test.md")],
           selected_ticket: 0,
           viewed_ticket: 0,
           selected_file: 0,
@@ -974,7 +973,7 @@ defmodule Albedo.TUI.StateTest do
     end
 
     test "move_up with nil selected_file does nothing" do
-      files = [%{name: "a.md", path: "/a.md", type: :markdown}]
+      files = [build_research_file("a.md")]
 
       state = %State{
         State.new()
@@ -989,7 +988,7 @@ defmodule Albedo.TUI.StateTest do
     end
 
     test "move_down with nil selected_file selects first file" do
-      files = [%{name: "a.md", path: "/a.md", type: :markdown}]
+      files = [build_research_file("a.md")]
 
       state = %State{
         State.new()
@@ -1024,7 +1023,7 @@ defmodule Albedo.TUI.StateTest do
     end
 
     test "current_research_file returns nil when selected_file is nil" do
-      files = [%{name: "a.md", path: "/a.md", type: :markdown}]
+      files = [build_research_file("a.md")]
       state = %State{State.new() | research_files: files, selected_file: nil}
 
       assert State.current_research_file(state) == nil
@@ -1059,7 +1058,7 @@ defmodule Albedo.TUI.StateTest do
     end
 
     test "sets active panel to research and auto-selects first file" do
-      files = [%{name: "a.md", path: "/a.md", type: :markdown}]
+      files = [build_research_file("a.md")]
       state = %State{State.new() | research_files: files, selected_file: nil}
 
       result = State.set_active_panel(state, :research)
@@ -1069,7 +1068,7 @@ defmodule Albedo.TUI.StateTest do
     end
 
     test "sets active panel to research without auto-select when already selected" do
-      files = [%{name: "a.md", path: "/a.md", type: :markdown}]
+      files = [build_research_file("a.md")]
       state = %State{State.new() | research_files: files, selected_file: 0}
 
       result = State.set_active_panel(state, :research)
@@ -1107,7 +1106,7 @@ defmodule Albedo.TUI.StateTest do
     end
 
     test "tickets to research auto-selects first file" do
-      files = [%{name: "a.md", path: "/a.md", type: :markdown}]
+      files = [build_research_file("a.md")]
 
       state = %State{
         State.new()
@@ -1144,7 +1143,7 @@ defmodule Albedo.TUI.StateTest do
     end
 
     test "detail to research auto-selects first file" do
-      files = [%{name: "a.md", path: "/a.md", type: :markdown}]
+      files = [build_research_file("a.md")]
 
       state = %State{
         State.new()
@@ -1161,20 +1160,20 @@ defmodule Albedo.TUI.StateTest do
   end
 
   describe "modal_next_field/1" do
-    test "cycles name -> task for plan modal" do
+    test "cycles title -> task for plan modal" do
       state = State.new() |> State.enter_modal(:plan)
-      assert state.modal_data.active_field == :name
+      assert state.modal_data.active_field == :title
 
       state = State.modal_next_field(state)
       assert state.modal_data.active_field == :task
 
       state = State.modal_next_field(state)
-      assert state.modal_data.active_field == :name
+      assert state.modal_data.active_field == :title
     end
 
-    test "cycles name -> title -> task for analyze modal" do
+    test "cycles path -> title -> task for analyze modal" do
       state = State.new() |> State.enter_modal(:analyze)
-      assert state.modal_data.active_field == :name
+      assert state.modal_data.active_field == :path
 
       state = State.modal_next_field(state)
       assert state.modal_data.active_field == :title
@@ -1183,7 +1182,7 @@ defmodule Albedo.TUI.StateTest do
       assert state.modal_data.active_field == :task
 
       state = State.modal_next_field(state)
-      assert state.modal_data.active_field == :name
+      assert state.modal_data.active_field == :path
     end
 
     test "updates cursor to end of new buffer" do
@@ -1197,15 +1196,15 @@ defmodule Albedo.TUI.StateTest do
   end
 
   describe "modal_prev_field/1" do
-    test "cycles task -> name for plan modal" do
+    test "cycles task -> title for plan modal" do
       state = State.new() |> State.enter_modal(:plan)
       state = %{state | modal_data: %{state.modal_data | active_field: :task}}
 
       state = State.modal_prev_field(state)
-      assert state.modal_data.active_field == :name
+      assert state.modal_data.active_field == :title
     end
 
-    test "cycles task -> title -> name for analyze modal" do
+    test "cycles task -> title -> path for analyze modal" do
       state = State.new() |> State.enter_modal(:analyze)
       state = %{state | modal_data: %{state.modal_data | active_field: :task}}
 
@@ -1213,7 +1212,7 @@ defmodule Albedo.TUI.StateTest do
       assert state.modal_data.active_field == :title
 
       state = State.modal_prev_field(state)
-      assert state.modal_data.active_field == :name
+      assert state.modal_data.active_field == :path
 
       state = State.modal_prev_field(state)
       assert state.modal_data.active_field == :task
@@ -1228,7 +1227,7 @@ defmodule Albedo.TUI.StateTest do
       assert state.modal == :plan
       assert state.modal_data.type == :plan
       assert state.modal_data.phase == :input
-      assert state.modal_data.active_field == :name
+      assert state.modal_data.active_field == :title
     end
 
     test "sets mode to modal and initializes modal_data for analyze" do
@@ -1238,7 +1237,7 @@ defmodule Albedo.TUI.StateTest do
       assert state.modal == :analyze
       assert state.modal_data.type == :analyze
       assert state.modal_data.phase == :input
-      assert state.modal_data.active_field == :name
+      assert state.modal_data.active_field == :path
     end
   end
 
@@ -1266,6 +1265,17 @@ defmodule Albedo.TUI.StateTest do
         total_points: 0,
         completed_points: 0
       }
+    }
+  end
+
+  defp build_research_file(filename) do
+    %Albedo.Research.ResearchFile{
+      id: System.unique_integer([:positive]) |> to_string(),
+      title: Path.rootname(filename),
+      description: nil,
+      filename: filename,
+      file_type: :markdown,
+      timestamps: %{created_at: DateTime.utc_now(), updated_at: DateTime.utc_now()}
     }
   end
 end

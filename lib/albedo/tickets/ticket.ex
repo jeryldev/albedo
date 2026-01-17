@@ -368,18 +368,18 @@ defmodule Albedo.Tickets.Ticket do
     end
   end
 
-  defp validate_non_empty_title(%Changeset{} = changeset) do
-    case Changeset.get_change(changeset, :title) do
-      "" -> %{changeset | changes: Map.delete(changeset.changes, :title)}
+  defp validate_non_empty_title(%Ecto.Changeset{} = changeset) do
+    case Ecto.Changeset.get_change(changeset, :title) do
+      "" -> Ecto.Changeset.delete_change(changeset, :title)
       _ -> changeset
     end
   end
 
-  defp validate_positive_estimate(%Changeset{} = changeset) do
-    case Changeset.get_change(changeset, :estimate) do
+  defp validate_positive_estimate(%Ecto.Changeset{} = changeset) do
+    case Ecto.Changeset.get_change(changeset, :estimate) do
       nil -> changeset
       est when is_integer(est) and est > 0 -> changeset
-      _ -> %{changeset | changes: Map.delete(changeset.changes, :estimate)}
+      _ -> Ecto.Changeset.delete_change(changeset, :estimate)
     end
   end
 

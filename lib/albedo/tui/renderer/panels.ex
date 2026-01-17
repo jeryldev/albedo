@@ -234,16 +234,21 @@ defmodule Albedo.TUI.Renderer.Panels do
     colors = Utils.colors()
     show_highlight = is_selected and (is_active or is_viewing)
     bg = if show_highlight, do: [colors.bg_kanagawa_sky_blue, colors.black], else: []
-    type_indicator = if file.type == :markdown, do: "md", else: "js"
-    name = String.slice(file.name, 0, width - 5)
+    type_indicator = file_type_indicator(file.file_type)
+    title = file.title || "(untitled)"
+    display_title = String.slice(title, 0, width - 5)
 
     :erlang.iolist_to_binary([
       bg,
       " ",
       type_indicator,
       " ",
-      String.pad_trailing(name, width - 4),
+      String.pad_trailing(display_title, width - 4),
       colors.reset
     ])
   end
+
+  defp file_type_indicator(:markdown), do: "md"
+  defp file_type_indicator(:json), do: "js"
+  defp file_type_indicator(_), do: "md"
 end

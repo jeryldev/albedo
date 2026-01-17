@@ -34,7 +34,7 @@ defmodule Albedo.Agents.Conventions do
       {:ok, response} ->
         findings = %{
           code_samples: code_samples,
-          content: response
+          description: response
         }
 
         {:ok, findings}
@@ -45,7 +45,7 @@ defmodule Albedo.Agents.Conventions do
   end
 
   @impl Albedo.Agents.Base
-  def format_output(findings), do: findings.content
+  def format_output(findings), do: findings.description
 
   defp gather_code_samples(path) do
     [
